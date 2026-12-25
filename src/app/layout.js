@@ -1,25 +1,19 @@
-import { Fraunces, Manrope, IBM_Plex_Mono } from "next/font/google";
+import { Gabarito, Instrument_Sans } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
+import { MoneyProvider } from "@/lib/money";
 
-const fraunces = Fraunces({
+const display = Gabarito({
   subsets: ["latin"],
-  variable: "--font-fraunces",
+  variable: "--font-display",
+  weight: ["500", "700", "800"],
+  display: "swap",
+});
+
+const body = Instrument_Sans({
+  subsets: ["latin"],
+  variable: "--font-body",
   weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
-
-const manrope = Manrope({
-  subsets: ["latin"],
-  variable: "--font-manrope",
-  weight: ["400", "500", "600", "700", "800"],
-  display: "swap",
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-  weight: ["400", "500"],
   display: "swap",
 });
 
@@ -31,14 +25,18 @@ export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Global Visa Connect | Education Visa Consultancy",
   description:
-    "Connecting Dreams, Creating Futures. Study abroad in Malta, Lithuania, Greece, Spain, Hungary, USA, UK, Australia and more — with end-to-end visa guidance from Global Visa Connect.",
+    "Compare university fees by country, save a shortlist and apply. Study abroad and visa guidance for students from Bangladesh.",
 };
+
+export const viewport = { themeColor: "#bfe0f5" };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${fraunces.variable} ${manrope.variable} ${plexMono.variable}`}>
+    <html lang="en" className={`${display.variable} ${body.variable}`}>
       <body>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <MoneyProvider>{children}</MoneyProvider>
+        </AuthProvider>
       </body>
     </html>
   );

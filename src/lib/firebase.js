@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
+import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 import { getStorage } from "firebase/storage";
 
@@ -15,6 +15,13 @@ const firebaseConfig = {
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 export const db = getFirestore(app);
+// For local work only: NEXT_PUBLIC_FIRESTORE_EMULATOR=127.0.0.1:8080
+const emulator = process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR;
+if (emulator && !globalThis.__gvcEmulator) {
+  globalThis.__gvcEmulator = true;
+  const [host, port] = emulator.split(":");
+  connectFirestoreEmulator(db, host, Number(port));
+}
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 export default app;

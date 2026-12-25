@@ -1,222 +1,143 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { collection, addDoc, serverTimestamp, getDocs, query, where } from "firebase/firestore";
+import { useEffect, useRef, useState } from "react";
+import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import Stamp from "@/components/Stamp";
+import { useCatalog } from "@/lib/catalog";
+import { CONTACT_EMAIL } from "@/lib/contact";
+import { useMoney } from "@/lib/money";
 
-const EMPTY = {
-  fullName: "",
-  email: "",
-  phone: "",
-  whatsapp: "",
-  countryId: "",
-  universityId: "",
-  programInterest: "",
-  message: "",
-};
+const EMPTY = { fullName: "", email: "", phone: "", whatsapp: "", countryId: "", universityId: "", programInterest: "", message: "" };
+const STEPS = ["Where", "About you", "Check and send"];
 
 export default function ApplyForm({ presetCountryId, presetUniversityId }) {
-  const [countries, setCountries] = useState([]);
-  const [universities, setUniversities] = useState([]);
-  const [form, setForm] = useState({
-    ...EMPTY,
-    countryId: presetCountryId || "",
-    universityId: presetUniversityId || "",
-  });
+  const { countries, status: loaded } = useCatalog();
+  const { range } = useMoney();
+  const [form, setForm] = useState({ ...EMPTY, countryId: presetCountryId || "", universityId: presetUniversityId || "" });
+  const [step, setStep] = useState(0);
+  const [errors, setErrors] = useState({});
   const [status, setStatus] = useState("idle"); // idle | submitting | success | error
+  const head = useRef(null);
+  const moved = useRef(false);
 
   useEffect(() => {
-    getDocs(collection(db, "countries")).then((snap) => {
-      setCountries(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    });
-  }, []);
+    if (moved.current) head.current?.focus();
+  }, [step, status]);
 
-  useEffect(() => {
-    if (!form.countryId) {
-      setUniversities([]);
-      return;
-    }
-    const q = query(collection(db, "universities"), where("countryId", "==", form.countryId));
-    getDocs(q).then((snap) => {
-      setUniversities(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    });
-  }, [form.countryId]);
+  const country = countries.find((c) => c.id === form.countryId);
+  const university = country?.universities.find((u) => u.id === form.universityId);
 
   function update(field, value) {
-    setForm((f) => ({ ...f, [field]: value }));
+    setForm((f) => ({ ...f, [field]: value, ...(field === "countryId" ? { universityId: "" } : {}) }));
+    setErrors((e) => ({ ...e, [field]: "" }));
   }
+
+  function check(at) {
+    const e = {};
+    if (at === 0 && !form.countryId) e.countryId = "Pick a country to go on.";
+    if (at === 1) {
+      if (form.fullName.trim().length < 2) e.fullName = "Write your name as it is on your passport.";
+      if (!/^\S+@\S+\.\S{2,}$/.test(form.email.trim())) e.email = "This email looks incomplete.";
+      if (form.phone.replace(/\D/g, "").length < 8) e.phone = "This phone number looks too short.";
+    }
+    setErrors(e);
+    const first = Object.keys(e)[0];
+    if (first) document.getElementById(`f-${first}`)?.focus();
+    return !first;
+  }
+
+  const go = (to) => {
+    moved.current = true;
+    setStep(to);
+  };
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (step < 2) return check(step) && go(step + 1);
+    moved.current = true;
     setStatus("submitting");
+    const data = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()]));
     try {
-      const docRef = await addDoc(collection(db, "applications"), {
-        ...form,
-        status: "new",
-        createdAt: serverTimestamp(),
-      });
-
-      // Fire-and-forget email notification via API route; form still
-      // succeeds for the student even if email sending fails server-side.
-      fetch("/api/apply", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: docRef.id, ...form }),
-      }).catch(() => {});
-
+      const docRef = await addDoc(collection(db, "applications"), { ...data, status: "new", createdAt: serverTimestamp() });
+      // The application is already saved, so a failed email never blocks the student.
+      fetch("/api/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: docRef.id, ...data }) }).catch(() => {});
       setStatus("success");
-      setForm(EMPTY);
     } catch (err) {
       console.error(err);
       setStatus("error");
     }
   }
 
-  if (status === "success") {
+  if (status === "success")
     return (
-      <div className="boarding-pass p-8 text-center">
-        <p className="font-display text-2xl text-navy-950 mb-2">Application received</p>
-        <p className="text-navy-700/70">
-          Thanks — our team will reach out on WhatsApp or email within 1–2 business
-          days to continue your application.
-        </p>
-        <button
-          onClick={() => setStatus("idle")}
-          className="mt-6 text-sm font-semibold text-gold-600 hover:text-gold-500"
-        >
-          Submit another application
-        </button>
+      <div className="gv-env">
+        <h2 tabIndex={-1} ref={head}>On its way, {form.fullName.trim().split(" ")[0]}.</h2>
+        <p>We have your application{country ? ` for ${country.name}` : ""}. Expect a message at {form.email.trim()} or {(form.whatsapp || form.phone).trim()} within 1 to 2 business days.</p>
+        <p>Keep these close: passport, certificates and marksheets, and your English test result if you have one.</p>
+        <button type="button" className="gv-line" onClick={() => { setForm(EMPTY); setStatus("idle"); go(0); }}>Send another application</button>
+        {country && <Stamp country={country} className="corner" />}
       </div>
     );
-  }
+
+  const field = (name, label, props = {}, hint) => (
+    <div className="gv-f">
+      <label htmlFor={`f-${name}`}>{label}</label>
+      <input id={`f-${name}`} name={name} value={form[name]} onChange={(e) => update(name, e.target.value)} aria-invalid={!!errors[name]} aria-describedby={errors[name] ? `e-${name}` : undefined} {...props} />
+      {errors[name] ? <p className="bad" id={`e-${name}`}>{errors[name]}</p> : hint && <p>{hint}</p>}
+    </div>
+  );
 
   return (
-    <form onSubmit={handleSubmit} className="boarding-pass p-6 sm:p-8 grid gap-5">
-      <div className="grid sm:grid-cols-2 gap-5">
-        <Field label="Full name">
-          <input
-            required
-            value={form.fullName}
-            onChange={(e) => update("fullName", e.target.value)}
-            className="field"
-            placeholder="As on passport"
-          />
-        </Field>
-        <Field label="Email">
-          <input
-            required
-            type="email"
-            value={form.email}
-            onChange={(e) => update("email", e.target.value)}
-            className="field"
-            placeholder="you@example.com"
-          />
-        </Field>
-        <Field label="Phone">
-          <input
-            required
-            value={form.phone}
-            onChange={(e) => update("phone", e.target.value)}
-            className="field"
-            placeholder="+880 1XXXXXXXXX"
-          />
-        </Field>
-        <Field label="WhatsApp number (if different)">
-          <input
-            value={form.whatsapp}
-            onChange={(e) => update("whatsapp", e.target.value)}
-            className="field"
-            placeholder="Optional"
-          />
-        </Field>
-        <Field label="Destination country">
-          <select
-            required
-            value={form.countryId}
-            onChange={(e) => update("countryId", e.target.value)}
-            className="field"
-          >
-            <option value="">Select country</option>
-            {countries.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Preferred university (optional)">
-          <select
-            value={form.universityId}
-            onChange={(e) => update("universityId", e.target.value)}
-            className="field"
-            disabled={!universities.length}
-          >
-            <option value="">Not sure yet</option>
-            {universities.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
+    <form onSubmit={handleSubmit} className="gv-env" noValidate>
+      <ol className="gv-steps">{STEPS.map((s, i) => <li key={s} aria-current={i === step ? "step" : undefined} className={i < step ? "past" : ""}>{i < step ? <button type="button" onClick={() => go(i)}>{s}</button> : s}</li>)}</ol>
+      {country && <Stamp country={country} className="corner" />}
+      <h2 tabIndex={-1} ref={head}>{["Where do you want to study?", "How do we reach you?", "Is this right?"][step]}</h2>
 
-      <Field label="Program / field of interest">
-        <input
-          value={form.programInterest}
-          onChange={(e) => update("programInterest", e.target.value)}
-          className="field"
-          placeholder="e.g. Computer Science, Bachelor's"
-        />
-      </Field>
-
-      <Field label="Anything else we should know?">
-        <textarea
-          value={form.message}
-          onChange={(e) => update("message", e.target.value)}
-          rows={4}
-          className="field"
-          placeholder="Budget, intake preference, current qualifications..."
-        />
-      </Field>
-
-      <button
-        type="submit"
-        disabled={status === "submitting"}
-        className="justify-self-start rounded-full bg-navy-900 px-8 py-3 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-60 transition-colors"
-      >
-        {status === "submitting" ? "Submitting..." : "Submit application"}
-      </button>
-
-      {status === "error" && (
-        <p className="text-sm text-red-600">
-          Something went wrong. Please try again or message us on WhatsApp.
-        </p>
+      {step === 0 && (
+        <>
+          <div className="gv-f">
+            <label htmlFor="f-countryId">Country</label>
+            <select id="f-countryId" value={country ? form.countryId : ""} onChange={(e) => update("countryId", e.target.value)} aria-invalid={!!errors.countryId} aria-describedby={errors.countryId ? "e-countryId" : undefined}>
+              <option value="">{loaded === "loading" ? "Loading…" : "Pick a country"}</option>
+              {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            {errors.countryId && <p className="bad" id="e-countryId">{errors.countryId}</p>}
+          </div>
+          <div className="gv-f">
+            <label htmlFor="f-universityId">University, if you know</label>
+            <select id="f-universityId" value={form.universityId} disabled={!country?.universities.length} onChange={(e) => update("universityId", e.target.value)}>
+              <option value="">Not sure yet</option>
+              {country?.universities.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+            {university?.min > 0 && <p>{range(university)} a year</p>}
+          </div>
+          {field("programInterest", "Subject and level", { placeholder: "Computer Science, Bachelor’s" })}
+        </>
+      )}
+      {step === 1 && (
+        <>
+          {field("fullName", "Full name", { autoComplete: "name" }, "As on your passport")}
+          {field("email", "Email", { type: "email", autoComplete: "email" })}
+          {field("phone", "Phone", { type: "tel", autoComplete: "tel", placeholder: "+880 1" })}
+          {field("whatsapp", "WhatsApp, if different", { type: "tel" })}
+          <div className="gv-f wide">
+            <label htmlFor="f-message">Anything else?</label>
+            <textarea id="f-message" rows={3} value={form.message} onChange={(e) => update("message", e.target.value)} placeholder="Budget, when you want to start, your last result" />
+          </div>
+        </>
+      )}
+      {step === 2 && (
+        <dl className="gv-sum">
+          {[["Country", country?.name], ["University", university?.name || "Not sure yet"], ["Subject", form.programInterest], ["Name", form.fullName], ["Email", form.email], ["Phone", form.phone], ["WhatsApp", form.whatsapp || "Same as phone"], ["Note", form.message]].filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
       )}
 
-      <style jsx>{`
-        .field {
-          width: 100%;
-          border: 1px solid rgba(11, 24, 48, 0.15);
-          border-radius: 10px;
-          padding: 0.6rem 0.85rem;
-          font-size: 0.9rem;
-          background: #fff;
-        }
-        .field:focus {
-          outline: 2px solid #d4af37;
-          outline-offset: 1px;
-        }
-      `}</style>
+      <div className="gv-row">
+        <button type="submit" className="gv-btn" disabled={status === "submitting"}>{step < 2 ? "Next" : status === "submitting" ? "Sending…" : "Send application"}</button>
+        {step > 0 && <button type="button" className="gv-line" onClick={() => go(step - 1)}>Back</button>}
+      </div>
+      {status === "error" && <p className="bad" role="alert">It did not send. Your answers are still here, so please try again, or write to {CONTACT_EMAIL}.</p>}
     </form>
-  );
-}
-
-function Field({ label, children }) {
-  return (
-    <label className="grid gap-1.5 text-sm">
-      <span className="font-medium text-navy-950/80">{label}</span>
-      {children}
-    </label>
   );
 }

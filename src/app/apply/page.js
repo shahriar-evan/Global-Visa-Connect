@@ -12,17 +12,13 @@ function ApplyContent() {
   const universityId = params.get("university") || "";
 
   return (
-    <section className="mx-auto max-w-3xl px-5 sm:px-8 py-14">
-      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-gold-600 mb-2">
-        Application
-      </p>
-      <h1 className="font-display text-4xl text-navy-950 mb-3">Start your application</h1>
-      <p className="text-navy-700/70 mb-10 max-w-xl">
-        Fill in your details below. Our team will contact you on WhatsApp or
-        email within 1–2 business days to guide you through the next steps.
-      </p>
+    <main id="main" className="gv-wrap gv-page gv-apply">
+      <div>
+        <h1>Apply</h1>
+        <p className="gv-lead">Three short steps. Our team then contacts you on WhatsApp or email within 1 to 2 business days.</p>
+      </div>
       <ApplyForm presetCountryId={countryId} presetUniversityId={universityId} />
-    </section>
+    </main>
   );
 }
 
@@ -30,7 +26,7 @@ export default function ApplyPage() {
   return (
     <>
       <Header />
-      <Suspense fallback={<div className="py-24 text-center text-navy-700/60">Loading...</div>}>
+      <Suspense fallback={<main className="gv-wrap gv-page" />}>
         <ApplyContent />
       </Suspense>
       <Footer />

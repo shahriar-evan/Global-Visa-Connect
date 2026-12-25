@@ -54,9 +54,10 @@ you created, then add your first countries and universities from
 
 ## 5. Before going live
 
-- **`src/components/Footer.js`** — replace `WHATSAPP_NUMBER` and
-  `CONTACT_EMAIL` with your real WhatsApp number (digits only, country
-  code, no `+`) and inbox.
+- Set `NEXT_PUBLIC_WHATSAPP` (digits only, country code first) and
+  `NEXT_PUBLIC_CONTACT_EMAIL`. The WhatsApp links stay hidden until a number is set.
+- To work without touching live data, run a Firestore emulator and set
+  `NEXT_PUBLIC_FIRESTORE_EMULATOR=127.0.0.1:8080` in `.env.local`.
 - Add your real logo: drop it into `/public/logo.png` and swap the "GVC"
   text badge in `Header.js` / `admin/login/page.js` for an `<Image>` if
   you'd like the actual logo mark instead of the text monogram.

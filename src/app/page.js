@@ -1,148 +1,87 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { collection, getDocs, limit, query } from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import Header from "@/components/Header";
-import Footer from "@/components/Footer";
+import { useMemo, useState } from "react";
 import CountryCard from "@/components/CountryCard";
-import { getUniversityCounts, withUniversityCounts } from "@/lib/countryStats";
+import Footer from "@/components/Footer";
+import Header from "@/components/Header";
+import Stamp from "@/components/Stamp";
+import State from "@/components/State";
+import UniversityTable from "@/components/UniversityTable";
+import { useCatalog } from "@/lib/catalog";
+import { useMoney } from "@/lib/money";
 
-const FEATURES = [
-  { title: "Study Abroad", copy: "Placement in top universities across 10+ destinations." },
-  { title: "Visa Guidance", copy: "Expert, end-to-end support through every document and interview." },
-  { title: "Application Support", copy: "From shortlisting to offer letter, we handle the paperwork." },
-  { title: "Career Counselling", copy: "Choose a program and country that fits your future, not just your grades." },
-  { title: "Pre & Post Departure", copy: "Accommodation, orientation, and settling-in support once you land." },
+const HELP = [
+  ["Choosing", "We match your grades, budget and subject to a country and a university."],
+  ["Applying", "We go through your papers with you and send the application."],
+  ["Visa", "We prepare the file with you and practise the interview."],
+  ["Leaving and landing", "Help with a room, orientation and your first weeks there."],
 ];
 
 export default function HomePage() {
-  const [countries, setCountries] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { countries, universities, status } = useCatalog();
+  const { usd, budget } = useMoney();
+  const [max, setMax] = useState(8000);
+  const [all, setAll] = useState(false);
 
-  useEffect(() => {
-    Promise.all([
-      getDocs(query(collection(db, "countries"), limit(12))),
-      getUniversityCounts(),
-    ])
-      .then(([snap, counts]) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setCountries(withUniversityCounts(list, counts));
-      })
-      .finally(() => setLoading(false));
-  }, []);
+  const fits = useMemo(
+    () => universities.filter((u) => u.min && usd(u.min, u.code) <= max).sort((a, b) => usd(a.min, a.code) - usd(b.min, b.code)),
+    [universities, max, usd]
+  );
+  const lands = new Set(fits.map((u) => u.countryId)).size;
+  const fan = ["malta", "uk", "australia", "hungary", "usa"].map((s) => countries.find((c) => c.slug === s)).filter(Boolean);
 
   return (
     <>
       <Header />
+      <main id="main">
+        <section className="gv-hero">
+          <div className="gv-wrap">
+            <div>
+              <h1>Post yourself somewhere new.</h1>
+              <p>Every stamp shows the lowest yearly fee we list for that country. Pick one, compare, and apply from Bangladesh.</p>
+              <div className="gv-row">
+                <Link href="/countries" className="gv-btn">See all countries</Link>
+                <a href="#budget" className="gv-line">Start with my budget</a>
+              </div>
+            </div>
+            <div className={`gv-fan n${fan.length}`}>
+              {fan.map((c) => <Link key={c.id} href={`/countries/${c.slug}`} aria-label={`${c.name} fees`}><Stamp country={c} /></Link>)}
+              <svg className="gv-mark" viewBox="0 0 300 120" aria-hidden="true">
+                <g fill="none" stroke="currentColor" strokeWidth="3"><circle cx="60" cy="60" r="54" /><circle cx="60" cy="60" r="38" />{[24, 42, 60, 78, 96].map((y) => <path key={y} d={`M118 ${y}q22-13 44 0t44 0t44 0t44 0`} />)}</g>
+                <text x="60" y="58" textAnchor="middle">DHAKA</text><text x="60" y="75" textAnchor="middle">{new Date().getFullYear()}</text>
+              </svg>
+            </div>
+          </div>
+        </section>
+        <div className="gv-air" />
 
-      {/* Hero */}
-      <section className="relative overflow-hidden bg-navy-900 text-white">
-        <div className="absolute inset-0 bg-grid-globe" aria-hidden />
-        <div className="relative mx-auto max-w-6xl px-5 sm:px-8 pt-20 pb-24 grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+        <section className="gv-wrap gv-budget" id="budget">
+          <div className="gv-ask">
+            <h2>What can you pay a year?</h2>
+            <output htmlFor="fee">{budget(max)}</output>
+            <input id="fee" type="range" min="2000" max="40000" step="500" value={max} style={{ "--p": `${((max - 2000) / 38000) * 100}%` }} aria-label="Most you can pay a year" aria-valuetext={budget(max)} onChange={(e) => { setMax(Number(e.target.value)); setAll(false); }} />
+            <p role="status">{status === "ready" && (fits.length ? `${fits.length} ${fits.length === 1 ? "university" : "universities"} in ${lands} ${lands === 1 ? "country" : "countries"}` : "Nothing at this fee yet. Move the slider up a little.")}</p>
+          </div>
           <div>
-            <p className="font-display italic text-gold-400 text-lg mb-3">
-              Connecting Dreams, Creating Futures
-            </p>
-            <h1 className="font-display text-4xl sm:text-5xl leading-[1.08] mb-6">
-              Your gateway to world-class education, sorted by country and fee.
-            </h1>
-            <p className="text-white/70 text-base sm:text-lg max-w-xl mb-8">
-              Browse verified universities and tuition fees across Malta, Lithuania,
-              Greece, Spain, Hungary, the USA, UK, Australia, Canada, Malaysia,
-              Cyprus, Ireland and more — then apply in minutes. Our team follows
-              up on WhatsApp or email.
-            </p>
-            <div className="flex flex-wrap gap-4">
-              <Link
-                href="/countries"
-                className="rounded-full bg-gold-500 px-7 py-3 text-sm font-semibold text-navy-950 hover:bg-gold-400 transition-colors"
-              >
-                Browse Destinations
-              </Link>
-              <Link
-                href="/apply"
-                className="rounded-full border border-white/30 px-7 py-3 text-sm font-semibold text-white hover:border-gold-400 hover:text-gold-400 transition-colors"
-              >
-                Start Application
-              </Link>
-            </div>
+            {status !== "ready" ? <State status={status} /> : fits.length > 0 && <UniversityTable universities={all ? fits : fits.slice(0, 5)} showCountry />}
+            {!all && fits.length > 5 && <button type="button" className="gv-line" onClick={() => setAll(true)}>Show the other {fits.length - 5}</button>}
           </div>
+        </section>
 
-          <div className="rounded-2xl border border-gold-500/20 bg-navy-800/60 p-6">
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-gold-500 mb-4">
-              12 Destinations
-            </p>
-            <div className="grid grid-cols-4 gap-3 text-xs text-white/70">
-              {[
-                ["Malta", "malta"],
-                ["Lithuania", "lithuania"],
-                ["Greece", "greece"],
-                ["Spain", "spain"],
-                ["Hungary", "hungary"],
-                ["USA", "usa"],
-                ["UK", "uk"],
-                ["Australia", "australia"],
-                ["Canada", "canada"],
-                ["Malaysia", "malaysia"],
-                ["Cyprus", "cyprus"],
-                ["Ireland", "ireland"],
-              ].map(([label, slug]) => (
-                <Link
-                  key={slug}
-                  href={`/countries/${slug}`}
-                  className="rounded-lg border border-white/10 py-3 text-center hover:border-gold-400 hover:text-gold-400 transition-colors"
-                >
-                  {label}
-                </Link>
-              ))}
-            </div>
+        <section className="gv-wrap gv-all">
+          <h2>Where to?</h2>
+          {countries.length ? <div className="gv-stamps">{countries.map((c) => <CountryCard key={c.id} country={c} />)}</div> : <State status={status} empty="We are adding countries. Please look again soon." />}
+        </section>
+
+        <section className="gv-help">
+          <div className="gv-wrap">
+            <h2>What we do with you</h2>
+            <ol>{HELP.map(([t, d]) => <li key={t}><h3>{t}</h3><p>{d}</p></li>)}</ol>
+            <Link href="/apply" className="gv-btn">Start an application</Link>
           </div>
-        </div>
-      </section>
-
-      {/* Features */}
-      <section className="border-b border-navy-900/10 bg-white">
-        <div className="mx-auto max-w-6xl px-5 sm:px-8 py-14 grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
-          {FEATURES.map((f) => (
-            <div key={f.title}>
-              <h3 className="font-display text-lg text-navy-950 mb-1.5">{f.title}</h3>
-              <p className="text-sm text-navy-700/70 leading-relaxed">{f.copy}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Destinations preview */}
-      <section className="mx-auto max-w-6xl px-5 sm:px-8 py-16">
-        <div className="flex items-end justify-between mb-8">
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-gold-600 mb-2">
-              Destinations
-            </p>
-            <h2 className="font-display text-3xl text-navy-950">Pick a country to compare fees</h2>
-          </div>
-          <Link href="/countries" className="hidden sm:block text-sm font-semibold text-gold-600 hover:text-gold-500">
-            View all →
-          </Link>
-        </div>
-
-        {loading ? (
-          <p className="text-navy-700/60 text-sm">Loading destinations...</p>
-        ) : countries.length ? (
-          <div className="grid gap-5 sm:grid-cols-2">
-            {countries.map((c) => (
-              <CountryCard key={c.id} country={c} />
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-xl border border-dashed border-navy-900/20 p-10 text-center text-navy-700/60">
-            Destinations are being added. Please check back shortly.
-          </div>
-        )}
-      </section>
-
+        </section>
+      </main>
       <Footer />
     </>
   );

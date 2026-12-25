@@ -22,9 +22,9 @@ module.exports = {
         ink: "#1C2331",
       },
       fontFamily: {
-        display: ["var(--font-fraunces)", "serif"],
-        body: ["var(--font-manrope)", "sans-serif"],
-        mono: ["var(--font-mono)", "monospace"],
+        display: ["var(--font-display)", "sans-serif"],
+        body: ["var(--font-body)", "sans-serif"],
+        mono: ["var(--font-body)", "sans-serif"],
       },
       backgroundImage: {
         "grid-globe":
